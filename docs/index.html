@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Placeholder Duo — Song Library</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0d1117; color: #c9d1d9; min-height: 100vh;
+  }
+  .container { max-width: 900px; margin: 0 auto; padding: 20px 16px; }
+  header { text-align: center; padding: 32px 0 24px; }
+  header h1 { font-size: 28px; color: #58a6ff; margin-bottom: 4px; }
+  header p { color: #8b949e; font-size: 14px; }
+
+  .search-bar {
+    position: sticky; top: 0; z-index: 10;
+    background: #0d1117; padding: 12px 0; border-bottom: 1px solid #21262d;
+  }
+  .search-bar input {
+    width: 100%; padding: 10px 16px; border-radius: 6px; border: 1px solid #30363d;
+    background: #0d1117; color: #c9d1d9; font-size: 15px; outline: none;
+    transition: border-color 0.2s;
+  }
+  .search-bar input:focus { border-color: #58a6ff; }
+  .search-bar input::placeholder { color: #484f58; }
+
+  .stats { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; padding: 8px 0 4px; font-size: 13px; color: #8b949e; }
+  .filter-tags { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 0 8px; }
+  .filter-tag {
+    padding: 3px 10px; border-radius: 12px; border: 1px solid #30363d;
+    background: transparent; color: #8b949e; font-size: 12px; cursor: pointer;
+    transition: all 0.15s; user-select: none;
+  }
+  .filter-tag:hover { border-color: #58a6ff; color: #c9d1d9; }
+  .filter-tag.active { background: #1f6feb33; border-color: #58a6ff; color: #58a6ff; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th {
+    text-align: left; padding: 10px 12px; font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.5px; color: #8b949e; border-bottom: 1px solid #21262d;
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  th:hover { color: #c9d1d9; }
+  th .sort-icon { margin-left: 4px; font-size: 10px; opacity: 0.4; }
+  th .sort-icon.active { opacity: 1; color: #58a6ff; }
+  td {
+    padding: 10px 12px; border-bottom: 1px solid #21262d; font-size: 14px;
+    white-space: nowrap;
+  }
+  tr:hover td { background: #161b22; }
+  .song-title { color: #58a6ff; font-weight: 500; }
+  .song-artist { color: #c9d1d9; }
+  .song-key { color: #7ee787; font-family: monospace; font-size: 13px; }
+  .song-bpm { color: #d2a8ff; font-family: monospace; font-size: 13px; }
+  .song-notes { color: #8b949e; font-size: 12px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+  .no-results { text-align: center; padding: 60px 20px; color: #484f58; }
+
+  footer { text-align: center; padding: 32px 16px; color: #484f58; font-size: 12px; }
+
+  @media (max-width: 600px) {
+    th:nth-child(4), td:nth-child(4),
+    th:nth-child(5), td:nth-child(5) { display: none; }
+    header h1 { font-size: 22px; }
+    td { padding: 8px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Placeholder Duo</h1>
+    <p>Song Library</p>
+  </header>
+
+  <div class="search-bar">
+    <input type="text" id="search" placeholder="Search songs, artists, keys..." autofocus>
+    <div class="stats">
+      <span id="count">0 songs</span>
+    </div>
+    <div class="filter-tags" id="key-filters"></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th data-sort="title">Title <span class="sort-icon">▼</span></th>
+        <th data-sort="artist">Artist <span class="sort-icon"></span></th>
+        <th data-sort="key">Key <span class="sort-icon"></span></th>
+        <th data-sort="bpm">BPM <span class="sort-icon"></span></th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div class="no-results" id="no-results" style="display:none">No songs match your search.</div>
+
+  <footer>Last updated: <span id="updated">loading...</span></footer>
+</div>
+
+<script>
+let allSongs = [];
+let sortField = "title";
+let sortAsc = true;
+let keyFilter = "";
+
+fetch("songs.json")
+  .then(r => r.json())
+  .then(songs => {
+    allSongs = songs;
+    renderKeyFilters();
+    render();
+    document.getElementById("updated").textContent = new Date().toLocaleDateString();
+
+    const url = new URL(window.location);
+    if (url.searchParams.get("s")) {
+      document.getElementById("search").value = url.searchParams.get("s");
+      applySearch();
+    }
+  });
+
+function renderKeyFilters() {
+  const keys = [...new Set(allSongs.map(s => s.key).filter(Boolean))].sort();
+  const container = document.getElementById("key-filters");
+  container.innerHTML = keys.map(k =>
+    `<span class="filter-tag" data-key="${k}">${k}</span>`
+  ).join("");
+  container.addEventListener("click", e => {
+    if (e.target.classList.contains("filter-tag")) {
+      keyFilter = keyFilter === e.target.dataset.key ? "" : e.target.dataset.key;
+      container.querySelectorAll(".filter-tag").forEach(t => t.classList.toggle("active", t.dataset.key === keyFilter));
+      render();
+    }
+  });
+}
+
+document.getElementById("search").addEventListener("input", applySearch);
+let searchTimeout;
+function applySearch() {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {
+    const q = document.getElementById("search").value;
+    const url = new URL(window.location);
+    if (q) url.searchParams.set("s", q); else url.searchParams.delete("s");
+    history.replaceState(null, "", url);
+    render();
+  }, 150);
+}
+
+document.querySelectorAll("th[data-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const field = th.dataset.sort;
+    if (sortField === field) sortAsc = !sortAsc;
+    else { sortField = field; sortAsc = true; }
+    document.querySelectorAll("th .sort-icon").forEach(i => i.textContent = "");
+    document.querySelectorAll("th .sort-icon").forEach(i => i.classList.remove("active"));
+    const icon = th.querySelector(".sort-icon");
+    icon.textContent = sortAsc ? "▲" : "▼";
+    icon.classList.add("active");
+    render();
+  });
+});
+
+function render() {
+  const q = document.getElementById("search").value.toLowerCase().trim();
+  let filtered = allSongs.filter(s => {
+    if (keyFilter && s.key !== keyFilter) return false;
+    if (!q) return true;
+    return (s.title || "").toLowerCase().includes(q)
+      || (s.artist || "").toLowerCase().includes(q)
+      || (s.key || "").toLowerCase().includes(q)
+      || (s.notes || "").toLowerCase().includes(q)
+      || String(s.bpm || "").includes(q);
+  });
+
+  filtered.sort((a, b) => {
+    let va = a[sortField], vb = b[sortField];
+    if (va == null) va = "";
+    if (vb == null) vb = "";
+    if (typeof va === "number" && typeof vb === "number") return sortAsc ? va - vb : vb - va;
+    va = String(va).toLowerCase();
+    vb = String(vb).toLowerCase();
+    if (va < vb) return sortAsc ? -1 : 1;
+    if (va > vb) return sortAsc ? 1 : -1;
+    return 0;
+  });
+
+  document.getElementById("count").textContent = filtered.length + (filtered.length === 1 ? " song" : " songs");
+  document.getElementById("no-results").style.display = filtered.length ? "none" : "block";
+
+  document.getElementById("tbody").innerHTML = filtered.map(s =>
+    `<tr>
+      <td class="song-title">${esc(s.title)}</td>
+      <td class="song-artist">${esc(s.artist)}</td>
+      <td class="song-key">${esc(s.key || "—")}</td>
+      <td class="song-bpm">${s.bpm || "—"}</td>
+      <td class="song-notes">${esc(s.notes)}</td>
+    </tr>`
+  ).join("");
+}
+
+function esc(s) {
+  const d = document.createElement("div");
+  d.textContent = s || "";
+  return d.innerHTML;
+}
+
+document.querySelector("th[data-sort=title] .sort-icon").textContent = "▲";
+document.querySelector("th[data-sort=title] .sort-icon").classList.add("active");
+</script>
+</body>
+</html>
